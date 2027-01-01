@@ -21,9 +21,18 @@ export interface RinkDeleteImpact {
   approved: boolean;
 }
 
+/**
+ * "matches" also fires on every sign-up; "match-schedule" only fires when the schedule
+ * itself changes, so rink pages (which show no participant counts) use the latter.
+ */
+function revalidateMatchSchedule() {
+  revalidateTag("matches", "max");
+  revalidateTag("match-schedule", "max");
+}
+
 function revalidateRinkPaths(rinkId?: string) {
   revalidateTag("rinks", "max");
-  revalidateTag("matches", "max");
+  revalidateMatchSchedule();
   revalidateTag("clubs", "max");
 
   const locales = ["ko", "en"] as const;
@@ -224,7 +233,7 @@ export async function createMatch(formData: FormData) {
   }
 
   revalidatePath("/admin/matches");
-  revalidateTag("matches", "max");
+  revalidateMatchSchedule();
 
   // Fetch Club Name (if clubId exists)
   let clubName = "";
@@ -365,7 +374,7 @@ export async function updateMatch(matchId: string, formData: FormData) {
 
   revalidatePath("/admin/matches");
   revalidatePath(`/admin/matches/${matchId}/edit`);
-  revalidateTag("matches", "max");
+  revalidateMatchSchedule();
   // 알림 발송 및 환불 처리 (Trigger 5: 경기 취소)
   if (status === "canceled") {
     // 1. Get all participants with status
@@ -477,7 +486,7 @@ export async function updateMatch(matchId: string, formData: FormData) {
   }
 
   revalidatePath("/admin/matches");
-  revalidateTag("matches", "max");
+  revalidateMatchSchedule();
   revalidatePath(`/admin/matches/${matchId}/edit`);
   return { success: true };
 }
@@ -602,7 +611,7 @@ export async function cancelMatchByAdmin(matchId: string) {
   }
 
   revalidatePath("/admin/matches");
-  revalidateTag("matches", "max");
+  revalidateMatchSchedule();
   return { success: true };
 }
 
@@ -654,6 +663,7 @@ export async function deleteMatch(matchId: string) {
   }
 
   revalidatePath("/admin/matches");
+  revalidateMatchSchedule();
 
   if (matchToDelete) {
     // @ts-ignore
@@ -788,6 +798,7 @@ export async function createBulkMatches(
   }
 
   revalidatePath("/admin/matches");
+  revalidateMatchSchedule();
 
   // Fetch club name for audit log
   let clubName = "";
@@ -1248,6 +1259,7 @@ export async function createRink(formData: FormData) {
   });
 
   revalidatePath("/admin/rinks");
+  revalidateRinkPaths(data.id);
   return { success: true, rinkId: data.id };
 }
 
@@ -1301,6 +1313,7 @@ export async function updateRink(rinkId: string, formData: FormData) {
   }
 
   revalidatePath("/admin/rinks");
+  revalidateRinkPaths(rinkId);
   return { success: true };
 }
 
@@ -1367,6 +1380,7 @@ export async function approveRink(rinkId: string) {
   }
 
   revalidatePath("/admin/rinks");
+  revalidateRinkPaths(rinkId);
   return { success: true };
 }
 

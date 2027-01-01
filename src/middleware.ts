@@ -39,6 +39,20 @@ function resolveBotRewritePath(pathname: string): string | null {
   return null;
 }
 
+// Supabase splits large sessions into sb-<ref>-auth-token.0, .1, ...
+const SESSION_COOKIE_PATTERN = /^sb-.+-auth-token(\.\d+)?$/;
+
+function hasSessionCookie(request: NextRequest): boolean {
+  return request.cookies.getAll().some(({ name }) => SESSION_COOKIE_PATTERN.test(name));
+}
+
+const COOKIE_FREE_PAGE_PATTERN = /^\/(ko|en)\/(clubs|rinks)(\/[^/]+(\/card)?)?\/?$|^\/(ko|en)\/find-club\/?$/;
+
+// Server actions POST to the page URL and do need the session, so only GET qualifies.
+function isCookieFreePageView(request: NextRequest): boolean {
+  return request.method === "GET" && COOKIE_FREE_PAGE_PATTERN.test(request.nextUrl.pathname);
+}
+
 function applyBotResponseHeaders(response: NextResponse): NextResponse {
   const cookieNames = response.cookies.getAll().map((c) => c.name);
   cookieNames.forEach((name) => response.cookies.delete(name));
@@ -64,10 +78,9 @@ export async function middleware(request: NextRequest) {
 
   // For search engine bots: serve a fully static SEO-friendly response.
   // Naver Yeti and other crawlers reject `Cache-Control: private, no-store`
-  // pages as non-indexable. The dynamic public layout cannot avoid that
-  // header (UserHeaderLoader reads cookies → forces dynamic rendering),
-  // so we rewrite indexable paths to `/seo-bot/[locale]/...` which has its
-  // own cookies-free layout and renders fully static (revalidate ISR).
+  // pages as non-indexable, and some public pages still read cookies, so we
+  // rewrite indexable paths to `/seo-bot/[locale]/...` which has its own
+  // cookies-free layout and renders fully static (revalidate ISR).
   if (isBot(request)) {
     const rewritePath = resolveBotRewritePath(request.nextUrl.pathname);
 
@@ -84,12 +97,18 @@ export async function middleware(request: NextRequest) {
     return applyBotResponseHeaders(fallback);
   }
 
-  // First, update Supabase session and get user data
-  const { supabaseResponse, user, supabase } = await updateSession(request);
-
   // Check if the request is for an admin route (but not admin-apply)
   const pathname = request.nextUrl.pathname;
   const isAdminRoute = pathname.includes("/admin") && !pathname.includes("/admin-apply");
+
+  // Without a session cookie there is nothing to refresh, and cookie-free pages never read it
+  // (the browser client refreshes its own token). Admin routes always take the full check below.
+  if (!isAdminRoute && (!hasSessionCookie(request) || isCookieFreePageView(request))) {
+    return intlMiddleware(request);
+  }
+
+  // Update Supabase session and get user data
+  const { supabaseResponse, user, supabase } = await updateSession(request);
 
   if (isAdminRoute) {
     // Reuse user and supabase from updateSession (no duplicate auth call!)

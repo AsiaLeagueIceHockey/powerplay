@@ -1,7 +1,14 @@
-import { getClub } from "@/app/actions/clubs";
+import { getPublicClubById } from "@/lib/public-clubs";
 import { setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import ClubCardClient from "./page.client";
+
+export const revalidate = 1800;
+
+// Render on first visit, then serve from cache.
+export function generateStaticParams() {
+  return [];
+}
 
 export default async function ClubCardPage({
   params,
@@ -11,7 +18,7 @@ export default async function ClubCardPage({
   const { locale, id } = await params;
   setRequestLocale(locale);
 
-  const club = await getClub(id);
+  const club = await getPublicClubById(id);
 
   if (!club) {
     notFound();

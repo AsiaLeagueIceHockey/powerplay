@@ -58,8 +58,8 @@ export const getPublicClubs = unstable_cache(
     ]);
 
     if (error) {
-      console.error("Error fetching public clubs:", error);
-      return [];
+      // Every club page reads this entry: caching an empty list would turn them all into 404s.
+      throw new Error(`Error fetching public clubs: ${error.message}`);
     }
 
     if (voteError) {
@@ -85,53 +85,9 @@ export const getPublicClubs = unstable_cache(
   { revalidate: 1800, tags: ["clubs"] }
 );
 
-export const getPublicClubById = unstable_cache(
-  async (id: string): Promise<Club | null> => {
-    const supabase = createPublicSupabaseClient();
-    const [{ data: club, error }, { data: clubs }, { data: voteTotals, error: voteError }, { data: memberCounts, error: memberCountsError }] = await Promise.all([
-      supabase
-        .from("clubs")
-        .select("*, club_rinks(rink:rinks(*))")
-        .eq("id", id)
-        .single(),
-      supabase
-        .from("clubs")
-        .select("id, name")
-        .order("name", { ascending: true }),
-      supabase.rpc("get_public_club_vote_totals"),
-      supabase.rpc("get_public_club_member_counts"),
-    ]);
-
-    if (error) {
-      console.error("Error fetching public club:", error);
-      return null;
-    }
-
-    if (voteError) {
-      console.error("Error fetching public club vote totals:", voteError);
-    }
-
-    if (memberCountsError) {
-      console.error("Error fetching public club member counts:", memberCountsError);
-    }
-
-    const rankedClubs = applyClubVoteRanking((clubs || []) as Club[], (voteTotals || []) as ClubVoteTotalRow[]);
-    const rankingTarget = rankedClubs.find((rankedClub) => rankedClub.id === id);
-    const memberCountMap = new Map(
-      ((memberCounts || []) as ClubMemberCountRow[]).map((row) => [row.club_id, Number(row.member_count ?? 0)])
-    );
-
-    return {
-      ...mapClubWithRinks(club),
-      member_count: memberCountMap.get(id) ?? 0,
-      monthly_vote_count: rankingTarget?.monthly_vote_count ?? 0,
-      monthly_rank: rankingTarget?.monthly_rank,
-      monthly_rank_tied: rankingTarget?.monthly_rank_tied ?? false,
-    } as Club;
-  },
-  ["public-club-by-id"],
-  { revalidate: 900, tags: ["clubs"] }
-);
+export async function getPublicClubById(id: string): Promise<Club | null> {
+  return (await getPublicClubs()).find((club) => club.id === id) ?? null;
+}
 
 export const getPublicClubNotices = unstable_cache(
   async (clubId: string): Promise<ClubPost[]> => {
@@ -150,5 +106,5 @@ export const getPublicClubNotices = unstable_cache(
     return (data || []) as ClubPost[];
   },
   ["public-club-notices"],
-  { revalidate: 900, tags: ["clubs"] }
+  { revalidate: 1800, tags: ["clubs"] }
 );

@@ -14,22 +14,24 @@ import {
 
 interface ClubSubscribeButtonProps {
   clubId: string;
-  isLoggedIn: boolean;
+  /** null while the session and membership are still loading. */
+  isLoggedIn: boolean | null;
   isSubscribed: boolean;
+  onSubscribedChange: (subscribed: boolean) => void;
   className?: string;
 }
 
 export function ClubSubscribeButton({
   clubId,
   isLoggedIn,
-  isSubscribed,
+  isSubscribed: subscribed,
+  onSubscribedChange,
   className = "",
 }: ClubSubscribeButtonProps) {
   const locale = useLocale();
   const t = useTranslations("club.subscription");
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [subscribed, setSubscribed] = useState(isSubscribed);
 
   const handleToggle = async () => {
     if (!isLoggedIn) {
@@ -59,7 +61,7 @@ export function ClubSubscribeButton({
         return;
       }
 
-      setSubscribed(false);
+      onSubscribedChange(false);
       router.refresh();
       return;
     }
@@ -82,7 +84,7 @@ export function ClubSubscribeButton({
       return;
     }
 
-    setSubscribed(true);
+    onSubscribedChange(true);
     router.refresh();
   };
 
@@ -90,7 +92,7 @@ export function ClubSubscribeButton({
     <button
       type="button"
       onClick={handleToggle}
-      disabled={isSubmitting}
+      disabled={isSubmitting || isLoggedIn === null}
       className={`${clubDetailActionButtonClass} border transition-all ${
         subscribed
           ? "border-red-200 bg-red-50 text-red-600 hover:border-red-300 hover:bg-red-100 dark:border-red-900/50 dark:bg-red-900/20 dark:text-red-400 dark:hover:bg-red-900/40"

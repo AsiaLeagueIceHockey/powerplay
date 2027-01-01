@@ -1,9 +1,9 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useState, useTransition } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
-import { castClubVote, type ClubVoteSummary } from "@/app/actions/clubs";
+import { useEffect, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { castClubVote } from "@/app/actions/clubs";
 import { Match } from "@/app/actions/match";
 import { Rink } from "@/app/actions/types";
 import { DateFilter } from "@/components/date-filter";
@@ -21,7 +21,8 @@ import { List, CalendarDays, Loader2, ChevronDown, Search } from "lucide-react";
 import { Club } from "@/app/actions/types";
 import { FindClubBanner } from "@/components/find-club-banner";
 import { ClubCard } from "@/components/club-card";
-import { CLUB_VOTE_DAILY_LIMIT, POWERPLAY_INSTAGRAM_URL, applyClubVoteRanking } from "@/lib/club-voting";
+import { loadMyVotedClubIdsToday } from "@/lib/club-personal-state";
+import { POWERPLAY_INSTAGRAM_URL, applyClubVoteRanking } from "@/lib/club-voting";
 import { extractRegion, getUniqueRegions } from "@/lib/rink-utils";
 
 interface HomeClientProps {
@@ -30,7 +31,6 @@ interface HomeClientProps {
   clubs: Club[];
   allMatches?: Match[]; // Optional, for backward compatibility if needed, but we'll use 'matches' as source
   initialDate?: string;
-  clubVoteSummary?: ClubVoteSummary;
   forcedTab?: "match" | "rink" | "club";
 }
 
@@ -39,37 +39,37 @@ export function HomeClient({
   rinks,
   clubs,
   initialDate,
-  clubVoteSummary,
   forcedTab,
 }: HomeClientProps) {
   const locale = useLocale();
   const t = useTranslations("home");
   const router = useRouter();
-  const searchParams = useSearchParams();
   const [isPending, startTransition] = useTransition();
   const [clubsState, setClubsState] = useState(clubs);
-  const [voteSummary, setVoteSummary] = useState<ClubVoteSummary>(
-    clubVoteSummary ?? {
-      isLoggedIn: false,
-      dailyLimit: CLUB_VOTE_DAILY_LIMIT,
-      remainingDailyVotes: CLUB_VOTE_DAILY_LIMIT,
-      votedClubIdsToday: [],
-      todayKey: "",
-      monthKey: "",
-    }
-  );
+  // null while loading: castClubVote then decides whether a login is needed.
+  const [isLoggedIn, setIsLoggedIn] = useState<boolean | null>(null);
+  const [votedClubIdsToday, setVotedClubIdsToday] = useState<string[]>([]);
 
-  const [activeTabState, setActiveTabState] = useState<"match" | "rink" | "club">(() => {
-    const tabParam = searchParams.get("tab");
-    if (tabParam === "rink") return "rink";
-    if (tabParam === "match") return "match";
-    return "club";
-  });
+  const [activeTabState, setActiveTabState] = useState<"match" | "rink" | "club">("club");
   const activeTab = forcedTab ?? activeTabState;
+
+  useEffect(() => {
+    if (activeTab !== "club") return;
+    let active = true;
+    void loadMyVotedClubIdsToday().then((votes) => {
+      if (!active) return;
+      setIsLoggedIn(votes !== null);
+      // Merge: a vote cast while this was loading must not be dropped.
+      if (votes) setVotedClubIdsToday((current) => [...new Set([...current, ...votes])]);
+    });
+    return () => {
+      active = false;
+    };
+  }, [activeTab]);
   const [viewMode, setViewMode] = useState<"list" | "calendar">("list");
 
   // Client-side filtering state
-  const [selectedDate, setSelectedDate] = useState<string | null>(initialDate ?? searchParams.get("date"));
+  const [selectedDate, setSelectedDate] = useState<string | null>(initialDate ?? null);
   const [activeFilters, setActiveFilters] = useState<Set<string>>(new Set());
   
   // Rink Filter State
@@ -88,7 +88,7 @@ export function HomeClient({
   const setActiveTab = (tab: "match" | "rink" | "club") => {
     startTransition(() => {
         setActiveTabState(tab);
-        const params = new URLSearchParams(searchParams.toString());
+        const params = new URLSearchParams(window.location.search);
         params.set("tab", tab);
         window.history.replaceState(null, "", `?${params.toString()}`);
     });
@@ -97,7 +97,7 @@ export function HomeClient({
   const handleDateSelect = (dateStr: string | null) => {
     startTransition(() => {
         setSelectedDate(dateStr);
-        const params = new URLSearchParams(searchParams.toString());
+        const params = new URLSearchParams(window.location.search);
         if (dateStr) {
           params.set("date", dateStr);
         } else {
@@ -204,7 +204,7 @@ export function HomeClient({
   const availableRegions = getUniqueRegions(allClubRinks);
 
   const handleVote = async (clubId: string) => {
-    if (!voteSummary.isLoggedIn) {
+    if (isLoggedIn === false) {
       router.push(`/${locale}/login`);
       return;
     }
@@ -231,12 +231,7 @@ export function HomeClient({
       return;
     }
 
-    const nextVotedClubIdsToday = [...voteSummary.votedClubIdsToday, clubId];
-    setVoteSummary((current) => ({
-      ...current,
-      remainingDailyVotes: result.remainingDailyVotes ?? Math.max(0, current.remainingDailyVotes - 1),
-      votedClubIdsToday: nextVotedClubIdsToday,
-    }));
+    setVotedClubIdsToday((current) => [...current, clubId]);
 
     const updatedClubs = clubsState.map((club) =>
       club.id === clubId
@@ -539,7 +534,7 @@ export function HomeClient({
                   <ClubCard
                     key={club.id}
                     club={club}
-                    didVoteToday={voteSummary.votedClubIdsToday.includes(club.id)}
+                    didVoteToday={votedClubIdsToday.includes(club.id)}
                     onVote={handleVote}
                   />
                 ))}

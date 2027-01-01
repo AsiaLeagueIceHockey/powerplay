@@ -11,13 +11,14 @@ function createPublicSupabaseClient() {
   );
 }
 
-async function fetchPublicMatches(): Promise<Match[]> {
+async function fetchPublicMatches(startingFrom?: string): Promise<Match[]> {
   const supabase = createPublicSupabaseClient();
-  const { data: matches, error } = await supabase
+  let query = supabase
     .from("matches")
     .select(`id, start_time, fee, duration_minutes, max_skaters, max_goalies, status, entry_points, rental_fee, rental_available, match_type, max_guests, description, rink:rink_id(id, name_ko, name_en, address, lat, lng, rink_type), club:club_id(id, name, kakao_open_chat_url, logo_url)`)
-    .neq("status", "canceled")
-    .order("start_time", { ascending: true });
+    .neq("status", "canceled");
+  if (startingFrom) query = query.gte("start_time", startingFrom);
+  const { data: matches, error } = await query.order("start_time", { ascending: true });
 
   if (error || !matches?.length) return [];
   const ids = matches.map((match) => match.id);
@@ -45,7 +46,14 @@ async function fetchPublicMatches(): Promise<Match[]> {
 }
 
 export const getPublicHomeMatches = unstable_cache(
-  fetchPublicMatches,
+  () => fetchPublicMatches(),
   ["public-home-matches-v2"],
   { revalidate: 15, tags: ["matches"] }
+);
+
+/** Schedule-only view for the rink directory: not refreshed on sign-ups, so participant counts may lag. */
+export const getPublicUpcomingMatches = unstable_cache(
+  () => fetchPublicMatches(new Date().toISOString()),
+  ["public-upcoming-matches"],
+  { revalidate: 1800, tags: ["match-schedule"] }
 );

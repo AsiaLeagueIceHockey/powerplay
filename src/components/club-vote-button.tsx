@@ -14,8 +14,10 @@ import {
 
 interface ClubVoteButtonProps {
   clubId: string;
-  isLoggedIn: boolean;
+  /** null while the session is still loading; the server action decides then. */
+  isLoggedIn: boolean | null;
   didVoteToday: boolean;
+  onVoted: () => void;
   className?: string;
 }
 
@@ -23,6 +25,7 @@ export function ClubVoteButton({
   clubId,
   isLoggedIn,
   didVoteToday,
+  onVoted,
   className = "",
 }: ClubVoteButtonProps) {
   const locale = useLocale();
@@ -30,7 +33,7 @@ export function ClubVoteButton({
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleVote = async () => {
-    if (!isLoggedIn) {
+    if (isLoggedIn === false) {
       router.push(`/${locale}/login`);
       return;
     }
@@ -46,6 +49,7 @@ export function ClubVoteButton({
       }
 
       if (result.error === "ALREADY_VOTED_TODAY") {
+        onVoted();
         alert(locale === "ko" ? "이 동호회에는 오늘 이미 투표했어요." : "You already voted for this club today.");
         return;
       }
@@ -63,6 +67,7 @@ export function ClubVoteButton({
       return;
     }
 
+    onVoted();
     router.refresh();
   };
 

@@ -12,7 +12,7 @@ import { ArrowRight, Building2 } from "lucide-react";
 
 const siteUrl = "https://powerplay.kr";
 
-export const revalidate = 900;
+export const revalidate = 1800;
 export const dynamicParams = true;
 
 export async function generateStaticParams() {
