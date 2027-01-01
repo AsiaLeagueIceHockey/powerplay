@@ -1,11 +1,11 @@
 import { Metadata } from "next";
 import { setRequestLocale } from "next-intl/server";
 
-import { getCachedMatches, getCachedRinks, getRankedClubs } from "@/app/actions/cache";
-import { getMyClubVoteSummary } from "@/app/actions/clubs";
 import { FeedbackBanner } from "@/components/feedback-banner";
 import { HomeClient } from "@/components/home-client";
 import { PublicSectionTabs } from "@/components/public-section-tabs";
+import { getPublicClubs } from "@/lib/public-clubs";
+import { getPublicRinkList } from "@/lib/public-rinks";
 
 const siteUrl = "https://powerplay.kr";
 
@@ -52,12 +52,8 @@ export default async function ClubsDirectoryPage({
   const { locale } = await params;
   setRequestLocale(locale);
 
-  const [matches, rinks, clubs, clubVoteSummary] = await Promise.all([
-    getCachedMatches(),
-    getCachedRinks(),
-    getRankedClubs(),
-    getMyClubVoteSummary(),
-  ]);
+  // Keep this page cookie-free so it stays cacheable; HomeClient loads the visitor's votes.
+  const [rinks, clubs] = await Promise.all([getPublicRinkList(), getPublicClubs()]);
 
   return (
     <div className="mx-auto max-w-6xl flex flex-col gap-6 -mt-2">
@@ -74,10 +70,9 @@ export default async function ClubsDirectoryPage({
       </section>
 
       <HomeClient
-        matches={matches}
+        matches={[]}
         rinks={rinks}
         clubs={clubs}
-        clubVoteSummary={clubVoteSummary}
         forcedTab="club"
       />
     </div>

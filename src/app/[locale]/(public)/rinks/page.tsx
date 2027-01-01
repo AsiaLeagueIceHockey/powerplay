@@ -1,11 +1,12 @@
 import { Metadata } from "next";
 import { setRequestLocale } from "next-intl/server";
 
-import { getCachedClubs, getCachedMatches } from "@/app/actions/cache";
 import { FeedbackBanner } from "@/components/feedback-banner";
 import { FindClubBanner } from "@/components/find-club-banner";
 import { PublicSectionTabs } from "@/components/public-section-tabs";
 import { RinkExplorer } from "@/components/rink-explorer";
+import { getPublicClubs } from "@/lib/public-clubs";
+import { getPublicUpcomingMatches } from "@/lib/public-matches";
 import { getPublicRinks } from "@/lib/public-rinks";
 
 const siteUrl = "https://powerplay.kr";
@@ -55,8 +56,8 @@ export default async function RinksDirectoryPage({
 
   const [rinks, matches, clubs] = await Promise.all([
     getPublicRinks(),
-    getCachedMatches(),
-    getCachedClubs(),
+    getPublicUpcomingMatches(),
+    getPublicClubs(),
   ]);
   const isKo = locale === "ko";
 

@@ -37,8 +37,8 @@ async function fetchPublicRinks(): Promise<PublicRink[]> {
     .order("name_ko", { ascending: true });
 
   if (error) {
-    console.error("Error fetching public rinks:", error);
-    return [];
+    // Every rink page reads this entry: caching an empty list would turn them all into 404s.
+    throw new Error(`Error fetching public rinks: ${error.message}`);
   }
 
   const rinkList = (rinks || []) as Array<Rink & { updated_at?: string }>;
@@ -118,26 +118,35 @@ async function fetchPublicRinks(): Promise<PublicRink[]> {
   });
 }
 
+// One shared entry backs the directory and every rink page, so refreshing N rink pages
+// costs one dataset fetch instead of N.
 export const getPublicRinks = unstable_cache(
   async (): Promise<PublicRink[]> => fetchPublicRinks(),
   ["public-rinks"],
-  { revalidate: 1800, tags: ["rinks", "matches", "clubs"] }
+  { revalidate: 1800, tags: ["rinks", "match-schedule", "clubs"] }
 );
 
-export const getPublicRinkIds = unstable_cache(
-  async (): Promise<string[]> => {
-    const rinks = await fetchPublicRinks();
-    return rinks.map((rink) => rink.id);
+export const getPublicRinkList = unstable_cache(
+  async (): Promise<Rink[]> => {
+    const { data, error } = await createPublicSupabaseClient()
+      .from("rinks")
+      .select("id, name_ko, name_en, map_url, address, rink_type, lat, lng")
+      .eq("is_approved", true)
+      .order("name_ko", { ascending: true });
+
+    // Throwing keeps the last good page/cache entry instead of caching an empty list.
+    if (error) throw new Error(`Error fetching public rink list: ${error.message}`);
+
+    return (data || []) as Rink[];
   },
-  ["public-rink-ids"],
+  ["public-rink-list"],
   { revalidate: 3600, tags: ["rinks"] }
 );
 
-export const getPublicRinkById = unstable_cache(
-  async (id: string): Promise<PublicRink | null> => {
-    const rinks = await fetchPublicRinks();
-    return rinks.find((rink) => rink.id === id) || null;
-  },
-  ["public-rink-by-id"],
-  { revalidate: 900, tags: ["rinks", "matches", "clubs"] }
-);
+export async function getPublicRinkIds(): Promise<string[]> {
+  return (await getPublicRinkList()).map((rink) => rink.id);
+}
+
+export async function getPublicRinkById(id: string): Promise<PublicRink | null> {
+  return (await getPublicRinks()).find((rink) => rink.id === id) ?? null;
+}

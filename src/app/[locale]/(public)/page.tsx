@@ -44,7 +44,7 @@ export async function generateMetadata({
 }
 
 // Separate async component for data fetching (enables streaming)
-async function HomeContent() {
+async function HomeContent({ date }: { date?: string }) {
   const allMatches = await getPublicHomeMatches();
   const rinks = Array.from(
     new Map(allMatches.flatMap((match) => match.rink ? [[match.rink.id, match.rink] as const] : [])).values()
@@ -55,6 +55,7 @@ async function HomeContent() {
       matches={allMatches} // Pass all matches, filtering will happen on client
       rinks={rinks}
       clubs={[]}
+      initialDate={date}
       forcedTab="match"
     />
   );
@@ -91,7 +92,7 @@ export default async function HomePage({
 
       {/* Main Content - streamed with Suspense */}
       <Suspense fallback={<HomePageSkeleton />}>
-        <HomeContent />
+        <HomeContent date={date} />
       </Suspense>
 
       <div className="border-t border-zinc-200 pt-3 text-center text-[11px] text-zinc-400 dark:border-zinc-800 dark:text-zinc-500">

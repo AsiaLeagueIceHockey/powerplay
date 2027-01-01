@@ -1,10 +1,8 @@
 import { getPublicClubById, getPublicClubIds, getPublicClubNotices } from "@/lib/public-clubs";
-import { getMyClubVoteSummary, isClubMember } from "@/app/actions/clubs";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { MessageCircle, Users, Calendar, Building2, MapPin, CreditCard, Heart, Medal } from "lucide-react";
-import { ClubVoteButton } from "@/components/club-vote-button";
-import { ClubSubscribeButton } from "@/components/club-subscribe-button";
+import { ClubPersonalActions } from "@/components/club-personal-actions";
 import { ClubShareButton } from "@/components/club-share-button";
 import { LinkifiedText } from "@/components/linkified-text";
 import { StartChatButton } from "@/components/start-chat-button";
@@ -20,7 +18,7 @@ import { extractRegion } from "@/lib/rink-utils";
 import { Metadata } from "next";
 
 const siteUrl = "https://powerplay.kr";
-export const revalidate = 900;
+export const revalidate = 1800;
 export const dynamicParams = true;
 
 export async function generateStaticParams() {
@@ -83,11 +81,9 @@ export default async function ClubDetailPage({
   setRequestLocale(locale);
   const t = await getTranslations("club");
 
-  const [club, notices, clubVoteSummary, isSubscribed] = await Promise.all([
+  const [club, notices] = await Promise.all([
     getPublicClubById(id),
     getPublicClubNotices(id),
-    getMyClubVoteSummary(),
-    isClubMember(id),
   ]);
 
   if (!club) {
@@ -199,37 +195,26 @@ export default async function ClubDetailPage({
 
           {/* Bottom Row: Actions */}
           <div className="mt-4 grid grid-cols-2 gap-3">
-             <div className={club.kakao_open_chat_url ? "col-span-1" : "col-span-2"}>
-               <ClubVoteButton
-                 clubId={club.id}
-                 isLoggedIn={clubVoteSummary.isLoggedIn}
-                 didVoteToday={clubVoteSummary.votedClubIdsToday.includes(club.id)}
-               />
-             </div>
-
-             {club.kakao_open_chat_url && (
-               <div className="col-span-1">
-                 <a
-                   href={club.kakao_open_chat_url}
-                   target="_blank"
-                   rel="noreferrer"
-                   className={`${clubDetailActionButtonClass} bg-[#FAE100] text-[#371D1E] transition-colors hover:bg-[#FCE620]`}
-                 >
-                   <MessageCircle className={`${clubDetailActionIconClass} fill-current`} />
-                   <span className={clubDetailActionLabelClass}>
-                     {locale === "ko" ? "오픈채팅 참여" : "KakaoTalk Open Chat"}
-                   </span>
-                 </a>
-               </div>
-             )}
-
-             <div className="col-span-2">
-               <ClubSubscribeButton
-                 clubId={club.id}
-                 isLoggedIn={clubVoteSummary.isLoggedIn}
-                 isSubscribed={isSubscribed}
-               />
-             </div>
+             <ClubPersonalActions
+               clubId={club.id}
+               hasOpenChat={Boolean(club.kakao_open_chat_url)}
+             >
+               {club.kakao_open_chat_url && (
+                 <div className="col-span-1">
+                   <a
+                     href={club.kakao_open_chat_url}
+                     target="_blank"
+                     rel="noreferrer"
+                     className={`${clubDetailActionButtonClass} bg-[#FAE100] text-[#371D1E] transition-colors hover:bg-[#FCE620]`}
+                   >
+                     <MessageCircle className={`${clubDetailActionIconClass} fill-current`} />
+                     <span className={clubDetailActionLabelClass}>
+                       {locale === "ko" ? "오픈채팅 참여" : "KakaoTalk Open Chat"}
+                     </span>
+                   </a>
+                 </div>
+               )}
+             </ClubPersonalActions>
 
              {club.created_by && (
                <div className="col-span-2">

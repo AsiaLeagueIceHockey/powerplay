@@ -68,7 +68,7 @@ async function fetchPublicLoungeData(): Promise<{
 export const getPublicLoungeData = unstable_cache(
   fetchPublicLoungeData,
   ["seo-public-lounge-data"],
-  { revalidate: 600, tags: ["lounge"] }
+  { revalidate: 1800, tags: ["lounge"] }
 );
 
 export const getPublicLoungeBusinessSlugs = unstable_cache(

@@ -2,7 +2,6 @@
 
 import { revalidatePath, revalidateTag } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { CLUB_VOTE_DAILY_LIMIT, getKstDateKey, getKstMonthKey } from "@/lib/club-voting";
 import { Club, ClubMembership, ClubPost, Rink } from "./types";
 import { logAndNotify } from "@/lib/audit";
 import { checkIsSuperUser } from "./superuser";
@@ -41,15 +40,6 @@ export interface ClubDeleteImpact {
 
 const CLUB_LOCALES = ["ko", "en"] as const;
 
-export interface ClubVoteSummary {
-  isLoggedIn: boolean;
-  dailyLimit: number;
-  remainingDailyVotes: number;
-  votedClubIdsToday: string[];
-  todayKey: string;
-  monthKey: string;
-}
-
 type CastClubVoteRpcRow = {
   vote_id: string;
   vote_date_kst: string;
@@ -78,6 +68,18 @@ function revalidateClubPaths(clubId?: string) {
       revalidatePath(`/${locale}/clubs/${clubId}/card`);
       revalidatePath(`/${locale}/admin/clubs/${clubId}/edit`);
     }
+  }
+}
+
+/**
+ * Votes and membership changes only refresh the directory and that club's own pages.
+ * Firing the shared "clubs" tag here would regenerate every club and rink page per vote;
+ * other clubs' ranks catch up on their normal revalidate interval.
+ */
+function revalidateClubActivity(clubId: string) {
+  for (const locale of CLUB_LOCALES) {
+    revalidatePath(`/${locale}/clubs`);
+    revalidatePath(`/${locale}/clubs/${clubId}`);
   }
 }
 
@@ -747,7 +749,7 @@ export async function joinClub(clubId: string) {
     return { error: membershipResult.error };
   }
 
-  revalidateClubPaths(clubId);
+  revalidateClubActivity(clubId);
 
   return { success: true };
 }
@@ -802,7 +804,7 @@ export async function subscribeToClubNews(clubId: string) {
     }
   }
 
-  revalidateClubPaths(clubId);
+  revalidateClubActivity(clubId);
 
   return { success: true, alreadySubscribed: !membershipResult.created };
 }
@@ -848,58 +850,8 @@ export async function unsubscribeFromClubNews(clubId: string) {
     return { error: error.message };
   }
 
-  revalidateClubPaths(clubId);
+  revalidateClubActivity(clubId);
   return { success: true };
-}
-
-export async function getMyClubVoteSummary(): Promise<ClubVoteSummary> {
-  const supabase = await createClient();
-  const todayKey = getKstDateKey(new Date());
-  const monthKey = getKstMonthKey(new Date());
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return {
-      isLoggedIn: false,
-      dailyLimit: CLUB_VOTE_DAILY_LIMIT,
-      remainingDailyVotes: CLUB_VOTE_DAILY_LIMIT,
-      votedClubIdsToday: [],
-      todayKey,
-      monthKey,
-    };
-  }
-
-  const { data, error } = await supabase
-    .from("club_votes")
-    .select("club_id")
-    .eq("user_id", user.id)
-    .eq("vote_date_kst", todayKey);
-
-  if (error) {
-    console.error("Error fetching club vote summary:", error);
-    return {
-      isLoggedIn: true,
-      dailyLimit: CLUB_VOTE_DAILY_LIMIT,
-      remainingDailyVotes: CLUB_VOTE_DAILY_LIMIT,
-      votedClubIdsToday: [],
-      todayKey,
-      monthKey,
-    };
-  }
-
-  const votedClubIdsToday = (data || []).map((vote) => vote.club_id);
-
-  return {
-    isLoggedIn: true,
-    dailyLimit: CLUB_VOTE_DAILY_LIMIT,
-    remainingDailyVotes: Math.max(0, CLUB_VOTE_DAILY_LIMIT - votedClubIdsToday.length),
-    votedClubIdsToday,
-    todayKey,
-    monthKey,
-  };
 }
 
 export async function castClubVote(clubId: string): Promise<{
@@ -949,7 +901,7 @@ export async function castClubVote(clubId: string): Promise<{
     },
   });
 
-  revalidateClubPaths(clubId);
+  revalidateClubActivity(clubId);
 
   return {
     success: true,
@@ -979,34 +931,9 @@ export async function leaveClub(clubId: string) {
     return { error: error.message };
   }
 
-  revalidateClubPaths(clubId);
+  revalidateClubActivity(clubId);
 
   return { success: true };
-}
-
-// ============================================
-// Helper: Check if user is member of a club
-// ============================================
-
-export async function isClubMember(clubId: string): Promise<boolean> {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return false;
-  }
-
-  const { data } = await supabase
-    .from("club_memberships")
-    .select("id")
-    .eq("club_id", clubId)
-    .eq("user_id", user.id)
-    .single();
-
-  return !!data;
 }
 
 // ============================================
@@ -1102,7 +1029,7 @@ export async function createClubNotice(clubId: string, title: string, content: s
     }
   }
 
-  revalidateClubPaths(clubId);
+  revalidateClubActivity(clubId);
 
   return { success: true };
 }
@@ -1215,7 +1142,7 @@ export async function updateClubMemberRole(clubId: string, targetUserId: string,
     }
   }
 
-  revalidateClubPaths(clubId);
+  revalidateClubActivity(clubId);
   return { success: true };
 }
 
@@ -1248,6 +1175,6 @@ export async function removeClubMember(clubId: string, targetUserId: string) {
     return { error: error.message };
   }
 
-  revalidateClubPaths(clubId);
+  revalidateClubActivity(clubId);
   return { success: true };
 }

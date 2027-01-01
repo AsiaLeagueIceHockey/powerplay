@@ -11,6 +11,7 @@ vi.mock("@/lib/audit", () => ({
 }));
 
 vi.mock("next/cache", () => ({
+  unstable_cache: (callback: () => unknown) => callback,
   revalidatePath: vi.fn(),
   revalidateTag: vi.fn(),
 }));

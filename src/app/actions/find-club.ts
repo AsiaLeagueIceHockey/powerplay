@@ -3,6 +3,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { logAndNotify } from "@/lib/audit";
 import { Club, Rink } from "./types";
+import { getPublicRinkList } from "@/lib/public-rinks";
 import { extractRegion } from "@/lib/rink-utils";
 
 // ============================================
@@ -299,17 +300,10 @@ export async function getClubRecommendations(
  * Get available regions from all rinks for the find-club wizard
  */
 export async function getAvailableRegions(): Promise<string[]> {
-  const supabase = await createClient();
-
-  const { data: rinks } = await supabase
-    .from("rinks")
-    .select("address")
-    .eq("is_approved", true);
-
-  if (!rinks) return [];
+  const rinks = await getPublicRinkList();
 
   const detailedRegions = new Set<string>();
-  rinks.forEach((rink: { address: string | null }) => {
+  rinks.forEach((rink) => {
     if (rink.address) {
       const region = extractRegion(rink.address);
       if (region) detailedRegions.add(region);
